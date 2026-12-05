@@ -37,7 +37,7 @@ omarchy plugin enable io.github.fabean.herdr --section right
 - Left-click the widget to open or close the agent panel.
 - Click an agent to show it in Herdr, including remote agents and sub-agents. The plugin raises the desktop GUI and opens it when needed. Legacy agents still focus or open the terminal-based Herdr client.
 - Right-click the widget to refresh immediately.
-- In the panel, press `R` or `Enter` to refresh and `Escape` to close.
+- In the panel, `Up`/`Down` (or `j`/`k`) move a highlight between agents, `Enter` or `Space` focuses the highlighted agent, `R` refreshes, and `Escape` closes. With no agent highlighted, `Enter` refreshes.
 - When Herdr is unavailable, the widget displays an offline indicator.
 
 ## Remote hosts
