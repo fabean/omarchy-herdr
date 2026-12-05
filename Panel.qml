@@ -3,6 +3,7 @@ import QtQuick.Controls
 import Quickshell
 import Quickshell.Io
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 Panel {
@@ -11,14 +12,14 @@ Panel {
   moduleName: "io.github.fabean.herdr"
   ipcTarget: "io.github.fabean.herdr"
 
-  readonly property color foreground: bar ? bar.barForeground : Color.foreground
-  readonly property color urgent: bar ? bar.urgent : Color.urgent
+  readonly property color foreground: bar ? bar.barForeground : Commons.Color.foreground
+  readonly property color urgent: bar ? bar.urgent : Commons.Color.urgent
   readonly property color dim: Qt.darker(foreground, 1.4)
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
   readonly property string stateCommand: (Quickshell.env("HOME") || "") + "/.config/omarchy/plugins/io.github.fabean.herdr/state.sh"
   readonly property string focusCommand: (Quickshell.env("HOME") || "") + "/.config/omarchy/plugins/io.github.fabean.herdr/focus-agent.sh"
   readonly property string themeColorsPath: (Quickshell.env("HOME") || "") + "/.local/state/omarchy/current/theme/colors.toml"
-  property color runningColor: Color.accent
+  property color runningColor: Commons.Color.accent
 
   property var state: ({
     online: false,
@@ -33,6 +34,7 @@ Panel {
     agents: []
   })
   property bool refreshing: false
+  property int selectedIndex: -1
 
   readonly property bool online: state && state.online === true
   readonly property int total: Number(state.total || 0)
@@ -58,7 +60,10 @@ Panel {
   function parseState(raw) {
     try {
       var parsed = JSON.parse(String(raw || ""))
-      if (parsed && typeof parsed === "object") state = parsed
+      if (parsed && typeof parsed === "object") {
+        state = parsed
+        if (selectedIndex >= agents.length) selectedIndex = agents.length - 1
+      }
     } catch (e) {
       console.warn("io.github.fabean.herdr: invalid state output", e)
     }
@@ -79,6 +84,25 @@ Panel {
     close()
   }
 
+  function moveSelection(dy) {
+    if (agents.length === 0) return
+    selectedIndex = Math.max(0, Math.min(selectedIndex + dy, agents.length - 1))
+    revealAgent(selectedIndex)
+  }
+
+  function revealAgent(index) {
+    if (!agentFlick || !agentFlick.interactive || !agentRepeater || index < 0) return
+    var item = agentRepeater.itemAt(index)
+    if (!item) return
+    var y = item.mapToItem(agentFlick.contentItem, 0, 0).y
+    var maxY = Math.max(0, agentFlick.contentHeight - agentFlick.height)
+    if (y < agentFlick.contentY) {
+      agentFlick.contentY = Math.max(0, y)
+    } else if (y + item.height > agentFlick.contentY + agentFlick.height) {
+      agentFlick.contentY = Math.min(maxY, y + item.height - agentFlick.height)
+    }
+  }
+
   function loadRunningColor(raw) {
     var lines = String(raw || "").split("\n")
     for (var i = 0; i < lines.length; i++) {
@@ -88,7 +112,7 @@ Panel {
         return
       }
     }
-    runningColor = Color.accent
+    runningColor = Commons.Color.accent
   }
 
   function agentColor(status, fallback) {
@@ -119,6 +143,7 @@ Panel {
 
   onOpenedChanged: if (opened) {
     refresh()
+    selectedIndex = -1
     if (agentFlick) agentFlick.contentY = 0
     Qt.callLater(function() { keyCatcher.forceActiveFocus() })
   }
@@ -147,7 +172,7 @@ Panel {
     printErrors: false
     onLoaded: root.loadRunningColor(text())
     onFileChanged: reload()
-    onLoadFailed: root.runningColor = Color.accent
+    onLoadFailed: root.runningColor = Commons.Color.accent
   }
 
   Timer {
@@ -189,14 +214,15 @@ Panel {
       id: keyCatcher
       anchors.fill: parent
       onMoveRequested: function(dx, dy) {
-        if (dy !== 0) {
-          agentFlick.contentY = Math.max(0, Math.min(
-            agentFlick.contentY + dy * Style.space(58),
-            Math.max(0, agentFlick.contentHeight - agentFlick.height)
-          ))
+        if (dy !== 0) root.moveSelection(dy)
+      }
+      onActivateRequested: function() {
+        if (root.selectedIndex >= 0 && root.selectedIndex < root.agents.length) {
+          root.focusAgent(root.agents[root.selectedIndex])
+        } else {
+          root.refresh()
         }
       }
-      onActivateRequested: root.refresh()
       onCloseRequested: root.close()
       onTabRequested: function(direction) { root.switchPanel(direction) }
       onTextKey: function(text) { if (text === "r" || text === "R") root.refresh() }
@@ -294,6 +320,7 @@ Panel {
             }
 
             Repeater {
+              id: agentRepeater
               model: root.agents
 
               AgentRow {
@@ -320,7 +347,7 @@ Panel {
     implicitHeight: summaryLabels.implicitHeight + Style.space(12)
     radius: Style.cornerRadius
     color: summaryCell.active
-      ? Style.selectedFillFor(summaryCell.urgentCell ? root.urgent : root.foreground, Color.accent)
+      ? Style.selectedFillFor(summaryCell.urgentCell ? root.urgent : root.foreground, Commons.Color.accent)
       : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.035)
 
     Column {
@@ -370,6 +397,14 @@ Panel {
       implicitHeight: Math.max(agentGlyph.implicitHeight, agentLabels.implicitHeight, agentStatus.implicitHeight)
       height: implicitHeight
 
+      Rectangle {
+        anchors.fill: parent
+        radius: Style.cornerRadius
+        color: agentRow.rowIndex === root.selectedIndex
+          ? Style.selectedFillFor(root.foreground, Commons.Color.accent)
+          : "transparent"
+      }
+
       MouseArea {
         anchors.fill: parent
         z: 1
@@ -381,6 +416,7 @@ Panel {
       Text {
         id: agentGlyph
         anchors.left: parent.left
+        anchors.leftMargin: Style.space(6)
         anchors.verticalCenter: parent.verticalCenter
         text: root.statusGlyph(String(agentRow.agent.status || "unknown"))
         textFormat: Text.PlainText
@@ -429,6 +465,7 @@ Panel {
       Text {
         id: agentStatus
         anchors.right: parent.right
+        anchors.rightMargin: Style.space(6)
         anchors.verticalCenter: parent.verticalCenter
         text: root.statusLabel(String(agentRow.agent.status || "unknown"))
         textFormat: Text.PlainText
