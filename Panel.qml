@@ -111,7 +111,7 @@ Panel {
         return
       }
     }
-    runningColor = Color.accent
+    runningColor = Commons.Color.accent
   }
 
   function agentColor(status, fallback) {
