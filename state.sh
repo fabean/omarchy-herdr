@@ -8,13 +8,17 @@ work_dir="$(mktemp -d)" || exit 1
 trap 'rm -rf -- "$work_dir"' EXIT
 
 collect_legacy() {
-  local host="$1" output_file="$2" response
+  local session="$1" host="$2" output_file="$3" response
   if [[ -z $host ]]; then
-    response="$(timeout 2s herdr agent list 2>/dev/null)" || return
+    if [[ $session == default ]]; then
+      response="$(timeout 2s herdr agent list 2>/dev/null)" || return
+    else
+      response="$(timeout 2s herdr --session "$session" agent list 2>/dev/null)" || return
+    fi
   else
     response="$(timeout 3s ssh -o BatchMode=yes -o ConnectTimeout=2 -o ConnectionAttempts=1 -- "$host" herdr agent list 2>/dev/null)" || return
   fi
-  jq -ce --arg host "$host" '
+  jq -ce --arg host "$host" --arg session "$session" '
     # An explicit rename wins. Otherwise the pane title names the work, which is
     # what a session with several agents in one repository needs: their working
     # directories are all the same, so the directory name labels them all alike.
@@ -35,9 +39,21 @@ collect_legacy() {
       status: (.agent_status // "unknown"),
       agent: (.agent // ""),
       paneId: (.pane_id // ""), cwd: (.foreground_cwd // .cwd // ""),
-      host: $host, session: "default", backend: "herdr"
+      host: $host, session: $session, backend: "herdr"
     })' <<< "$response" > "$output_file" 2>/dev/null || { rm -f -- "$output_file"; return 1; }
   touch "$output_file.online"
+}
+
+# The running sessions of the local server. A session that is stopped has no
+# server to answer, and a name that focus-agent.sh would reject is not passed
+# back to herdr. Empty output leaves the caller on the default session, which is
+# also what an older herdr without `session list --json` does.
+local_sessions() {
+  local response
+  response="$(timeout 2s herdr session list --json 2>/dev/null)" || return 1
+  jq -r '.sessions | select(type == "array") | .[]
+    | select(.running == true) | .name | select(type == "string")
+    | select(test("^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"))' <<< "$response" 2>/dev/null
 }
 
 collect_core() {
@@ -71,11 +87,20 @@ collect_core() {
 }
 
 remote_enabled=false
+multi_session=false
 # Core already aggregates its registered machines. Do not mix in the old server's
 # stale agents or poll those machines a second time through remote-hosts.
 if ! collect_core; then
-  collect_legacy "" "$work_dir/local.json" &
-  local_pid=$!
+  # `herdr --session` puts every named session behind its own server, so the
+  # default one alone hides the agents of a `herdr --session work` user.
+  mapfile -t sessions < <(local_sessions)
+  (( ${#sessions[@]} > 1 )) && multi_session=true
+  (( ${#sessions[@]} > 0 )) || sessions=(default)
+  local_pids=()
+  for session in "${sessions[@]}"; do
+    collect_legacy "$session" "" "$work_dir/local-$session.json" &
+    local_pids+=("$!")
+  done
   remote_pids=()
   host_index=0
   if [[ -r $hosts_file ]]; then
@@ -84,12 +109,14 @@ if ! collect_core; then
       host="${host//[[:space:]]/}"
       [[ -n $host ]] || continue
       remote_enabled=true
-      collect_legacy "$host" "$work_dir/remote-$host_index.json" &
+      # A host is polled once, for the session it runs by default: listing the
+      # sessions of every host would double the SSH round trips this poll makes.
+      collect_legacy default "$host" "$work_dir/remote-$host_index.json" &
       remote_pids+=("$!")
       host_index=$((host_index + 1))
     done < "$hosts_file"
   fi
-  wait "$local_pid" 2>/dev/null || true
+  for pid in "${local_pids[@]}"; do wait "$pid" 2>/dev/null || true; done
   for pid in "${remote_pids[@]}"; do wait "$pid" 2>/dev/null || true; done
 fi
 
@@ -98,9 +125,11 @@ compgen -G "$work_dir/*.online" >/dev/null && any_online=true
 mapfile -t result_files < <(find "$work_dir" -maxdepth 1 -type f -name '*.json' -print)
 if (( ${#result_files[@]} == 0 )); then agents='[]'; else agents="$(jq -cs 'add // []' "${result_files[@]}")"; fi
 
-jq -cn --argjson online "$any_online" --argjson remoteEnabled "$remote_enabled" --argjson agents "$agents" '
+jq -cn --argjson online "$any_online" --argjson remoteEnabled "$remote_enabled" \
+  --argjson multiSession "$multi_session" --argjson agents "$agents" '
   def rank: if .status == "blocked" or .status == "error" then 0 elif .status == "working" then 1 elif .status == "done" then 2 elif .status == "idle" then 3 else 4 end;
   {online: ($online or ($agents | length > 0)), remoteEnabled: $remoteEnabled,
+   multiSession: $multiSession,
    total: ($agents | length),
    working: ($agents | map(select(.status == "working")) | length),
    blocked: ($agents | map(select(.status == "blocked")) | length),
@@ -108,4 +137,4 @@ jq -cn --argjson online "$any_online" --argjson remoteEnabled "$remote_enabled" 
    done: ($agents | map(select(.status == "done")) | length),
    idle: ($agents | map(select(.status == "idle")) | length),
    unknown: ($agents | map(select(.status | IN("working", "blocked", "error", "done", "idle") | not)) | length),
-   agents: ($agents | sort_by(rank, .host, .cwd, .name, .paneId, .terminalId))}'
+   agents: ($agents | sort_by(rank, .host, .session, .cwd, .name, .paneId, .terminalId))}'

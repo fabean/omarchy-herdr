@@ -192,6 +192,55 @@ class PluginTests(unittest.TestCase):
         self.assertEqual(state["agents"][0]["name"], "tab1:pane2")
         self.assertEqual(state["agents"][0]["status"], "unknown")
 
+    def test_legacy_named_sessions_are_all_polled(self):
+        self.reply("herdr session", {"sessions": [
+            {"name": "default", "running": True, "default": True},
+            {"name": "work", "running": True, "default": False},
+            {"name": "old", "running": False, "default": False},
+        ]})
+        self.config["herdr agent"] = {"stdout": json.dumps({"result": {"agents": [
+            {"pane_id": "wZ:p1", "agent_status": "working", "cwd": "/work/api"}]}})}
+        self.config["herdr --session"] = {"stdout": json.dumps({"result": {"agents": [
+            {"pane_id": "w1:p2", "agent_status": "blocked", "cwd": "/work/web",
+             "terminal_title_stripped": ">> fix checkout"}]}})}
+        state = self.state()
+        self.assertTrue(state["multiSession"])
+        # Blocked first, and each agent carries the session it was read from.
+        self.assertEqual([agent["session"] for agent in state["agents"]], ["work", "default"])
+        self.assertEqual(state["agents"][0]["name"], "fix checkout")
+        # A stopped session has no server to answer, so it is not asked.
+        self.assertEqual([call for call in self.calls() if call[:2] == ["herdr", "--session"]],
+                         [["herdr", "--session", "work", "agent", "list"]])
+
+    def test_single_session_keeps_the_default_poll_and_leaves_names_alone(self):
+        self.reply("herdr session", {"sessions": [{"name": "default", "running": True}]})
+        self.reply("herdr agent", {"result": {"agents": [
+            {"pane_id": "wZ:p1", "agent_status": "idle", "cwd": "/work/api"}]}})
+        state = self.state()
+        self.assertFalse(state["multiSession"])
+        self.assertEqual(state["agents"][0]["session"], "default")
+        self.assertFalse(any(call[:2] == ["herdr", "--session"] for call in self.calls()))
+
+    def test_session_listing_failure_falls_back_to_the_default_poll(self):
+        self.config["herdr session"] = {"code": 1}
+        self.reply("herdr agent", {"result": {"agents": [
+            {"pane_id": "wZ:p1", "agent_status": "idle"}]}})
+        state = self.state()
+        self.assertFalse(state["multiSession"])
+        self.assertEqual(state["total"], 1)
+
+    def test_sessions_outside_the_focus_rules_are_skipped(self):
+        self.reply("herdr session", {"sessions": [
+            {"name": "default", "running": True},
+            {"name": "../evil", "running": True},
+            {"name": "--force", "running": True},
+            {"name": 7, "running": True},
+        ]})
+        self.reply("herdr agent", {"result": {"agents": []}})
+        state = self.state()
+        self.assertFalse(state["multiSession"])
+        self.assertFalse(any(call[:2] == ["herdr", "--session"] for call in self.calls()))
+
     def test_core_focus_uses_gui_and_raises_its_window(self):
         self.config["herdr-app do"] = {}
         self.reply("hyprctl clients", [
@@ -241,6 +290,14 @@ class PluginTests(unittest.TestCase):
         result = self.run_script("focus-agent.sh", "", "default", "tab1:pane2")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(["herdr", "agent", "focus", "tab1:pane2"], self.calls())
+
+    def test_legacy_focus_reaches_a_named_session(self):
+        self.reply("hyprctl clients", [])
+        self.config["ps"] = {}
+        self.config["herdr"] = {}
+        result = self.run_script("focus-agent.sh", "", "work", "tab1:pane2")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(["herdr", "--session", "work", "agent", "focus", "tab1:pane2"], self.calls())
 
 
 if __name__ == "__main__":
