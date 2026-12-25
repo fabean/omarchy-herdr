@@ -18,6 +18,10 @@ The plugin polls `herdr-core ls --json` every three seconds, including agents on
 
 If core is unavailable, the plugin falls back to `herdr agent list` and the SSH targets listed in `remote-hosts`. SSH polling uses batch mode and short timeouts, so an offline host or one that needs a password cannot stall the bar. A successful core response, including an empty agent list, takes precedence over the legacy server. Polling does not start a stopped core server.
 
+Agents are labelled with their pane title, the same title Herdr shows, so several agents working in one repository stay distinguishable. A pane still showing its shell prompt falls back to the directory name, then to the pane id. The panel's second line names the program (`agy`, `mistral-vibe`, …), the pane, and its directory.
+
+When more than one Herdr session is running, names carry their session (`work: fix checkout`), and a host seen over `remote-hosts` or herdr-core adds its own (`vps/work: api`). A single local session keeps bare names.
+
 ## Install
 
 Review the source before installing. Omarchy plugins run as unsandboxed code inside the long-running shell process.
@@ -34,6 +38,7 @@ omarchy plugin enable io.github.fabean.herdr --section right
 
 ## Use
 
+- Hover the widget for a one-line summary of what the agents are doing, naming the agent that wants attention.
 - Left-click the widget to open or close the agent panel.
 - Click an agent to show it in Herdr, including remote agents and sub-agents. The plugin raises the desktop GUI and opens it when needed. Legacy agents still focus or open the terminal-based Herdr client.
 - Right-click the widget to refresh immediately.
@@ -53,6 +58,12 @@ user@192.0.2.10
 ```
 
 Set up key-based SSH authentication first. The widget never opens an SSH password prompt.
+
+## Sessions
+
+Herdr keeps each named session (`herdr --session work`) behind its own server. The widget polls every running local session, so `work` agents appear beside `default` ones and are prefixed with their session. A stopped session is never started by polling; attach to it first.
+
+Remote hosts are polled once, for the session each runs by default. Listing their sessions too would double the SSH round trips on every poll.
 
 When at least one core machine or legacy remote host is configured, agent names are prefixed with their source, such as `local: api` or `Hitmonlee: worker`. Without remote hosts, local agent names are shown without a prefix.
 

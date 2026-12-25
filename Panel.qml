@@ -3,6 +3,7 @@ import QtQuick.Controls
 import Quickshell
 import Quickshell.Io
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 Panel {
@@ -11,14 +12,14 @@ Panel {
   moduleName: "io.github.fabean.herdr"
   ipcTarget: "io.github.fabean.herdr"
 
-  readonly property color foreground: bar ? bar.barForeground : Color.foreground
-  readonly property color urgent: bar ? bar.urgent : Color.urgent
+  readonly property color foreground: bar ? bar.barForeground : Commons.Color.foreground
+  readonly property color urgent: bar ? bar.urgent : Commons.Color.urgent
   readonly property color dim: Qt.darker(foreground, 1.4)
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
   readonly property string stateCommand: (Quickshell.env("HOME") || "") + "/.config/omarchy/plugins/io.github.fabean.herdr/state.sh"
   readonly property string focusCommand: (Quickshell.env("HOME") || "") + "/.config/omarchy/plugins/io.github.fabean.herdr/focus-agent.sh"
   readonly property string themeColorsPath: (Quickshell.env("HOME") || "") + "/.local/state/omarchy/current/theme/colors.toml"
-  property color runningColor: Color.accent
+  property color runningColor: Commons.Color.accent
 
   property var state: ({
     online: false,
@@ -30,6 +31,7 @@ Panel {
     idle: 0,
     unknown: 0,
     remoteEnabled: false,
+    multiSession: false,
     agents: []
   })
   property bool refreshing: false
@@ -43,12 +45,33 @@ Panel {
   readonly property int activeCount: working + attentionCount
   readonly property var agents: state && Array.isArray(state.agents) ? state.agents : []
   readonly property bool remoteEnabled: state && state.remoteEnabled === true
+  readonly property bool sessionsEnabled: state && state.multiSession === true
   readonly property color statusColor: attentionCount > 0 ? urgent : (working > 0 ? runningColor : foreground)
   readonly property string barText: {
     if (!online) return "󰚩 ×"
     if (attentionCount > 0) return "󰚩 " + attentionCount
     if (working > 0) return "󰚩 " + working
     return "󰚩 " + total
+  }
+
+  // The bar shows one number, so hovering is where the rest of the picture
+  // lives. The counts are ours; the one name that can appear is Herdr's, and
+  // the bar renders the bubble as plain text (plugins/bar/Bar.qml tooltipLabel).
+  readonly property string tooltipText: {
+    if (!online) return "Herdr is not running"
+    var parts = []
+    if (attentionCount > 0) {
+      var blocking = firstAttentionLabel()
+      parts.push(attentionCount + " attention" + (blocking !== "" ? " (" + blocking + ")" : ""))
+    }
+    if (working > 0) parts.push(working + " working")
+    var doneCount = Number(state.done || 0)
+    if (doneCount > 0) parts.push(doneCount + " done")
+    var idleCount = Number(state.idle || 0)
+    if (idleCount > 0) parts.push(idleCount + " idle")
+    var unknownCount = Number(state.unknown || 0)
+    if (unknownCount > 0) parts.push(unknownCount + " unknown")
+    return parts.length > 0 ? parts.join(" · ") : "No agents"
   }
 
   visible: true
@@ -111,6 +134,45 @@ Panel {
     return text.charAt(0).toUpperCase() + text.slice(1)
   }
 
+  // Where an agent comes from: the machine while Herdr aggregates several, the
+  // session while more than one named session is running. A lone local session
+  // needs neither, so the name stays as bare as it was.
+  function agentLabel(agent) {
+    if (!agent || typeof agent !== "object") return ""
+    var parts = []
+    if (remoteEnabled) parts.push(String(agent.host || "") || "local")
+    if (sessionsEnabled) parts.push(String(agent.session || "default"))
+    var name = String(agent.name || "Agent")
+    return parts.length > 0 ? parts.join("/") + ": " + name : name
+  }
+
+  // The agent that wants a human first. The list is already sorted with
+  // blocked agents ahead of everything else.
+  function firstAttentionLabel() {
+    for (var i = 0; i < agents.length; i++) {
+      var status = String(agents[i].status || "")
+      if (status !== "blocked" && status !== "error") continue
+      var label = agentLabel(agents[i]).replace(/\s+/g, " ")
+      return label.length > 40 ? label.slice(0, 39) + "…" : label
+    }
+    return ""
+  }
+
+  // The row's second line: which program is in the pane, where the pane is, and
+  // the directory it works in. Herdr names the same agent in several parts, so
+  // the pieces are laid out as they arrive rather than in a fixed order.
+  function agentDetail(agent) {
+    if (!agent || typeof agent !== "object") return ""
+    var parts = []
+    var program = String(agent.agent || "")
+    if (program !== "") parts.push(program)
+    var place = String(agent.terminalId || agent.paneId || "")
+    if (place !== "") parts.push(place)
+    var cwd = String(agent.cwd || "")
+    if (cwd !== "") parts.push(cwd)
+    return parts.join(" · ")
+  }
+
   function heroDetail() {
     if (!online) return "Offline"
     if (activeCount > 0) return activeCount + " active"
@@ -167,7 +229,7 @@ Panel {
     activeColor: root.statusColor
     fontSize: Style.font.bodySmall
     horizontalMargin: 3.5
-    tooltipText: ""
+    tooltipText: root.tooltipText
 
     onPressed: function(buttonCode) {
       if (buttonCode === Qt.RightButton) root.refresh()
@@ -399,12 +461,7 @@ Panel {
 
         Text {
           width: parent.width
-          text: {
-            var name = String(agentRow.agent.name || "Agent")
-            if (!root.remoteEnabled) return name
-            var host = String(agentRow.agent.host || "")
-            return (host || "local") + ": " + name
-          }
+          text: root.agentLabel(agentRow.agent)
           textFormat: Text.PlainText
           color: root.foreground
           font.family: root.fontFamily
@@ -415,9 +472,7 @@ Panel {
 
         Text {
           width: parent.width
-          text: agentRow.agent.terminalId
-            ? String(agentRow.agent.terminalId) + (agentRow.agent.cwd ? " · " + String(agentRow.agent.cwd) : "")
-            : String(agentRow.agent.paneId || agentRow.agent.cwd || "")
+          text: root.agentDetail(agentRow.agent)
           textFormat: Text.PlainText
           color: root.dim
           font.family: root.fontFamily
