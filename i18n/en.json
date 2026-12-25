@@ -1,0 +1,33 @@
+{
+  "hero.meta.moving": "AGENTS IN MOTION",
+  "hero.meta.rest": "HERD AT REST",
+  "hero.meta.offline": "NOT RUNNING",
+  "hero.detail.offline": "Offline",
+  "hero.detail.active": "%1 active",
+  "hero.detail.agents": {
+    "one": "%1 agent",
+    "other": "%1 agents"
+  },
+  "panel.offline": "Herdr is not running",
+  "panel.overview": "OVERVIEW",
+  "panel.agents": "AGENTS · %1",
+  "summary.working": "Working",
+  "summary.attention": "Attention",
+  "summary.done": "Done",
+  "summary.idle": "Idle",
+  "status.working": "Working",
+  "status.blocked": "Blocked",
+  "status.error": "Error",
+  "status.done": "Done",
+  "status.idle": "Idle",
+  "status.unknown": "Unknown",
+  "agent.fallback": "Agent",
+  "tooltip.offline": "Herdr is not running",
+  "tooltip.attention": "%1 attention",
+  "tooltip.attentionNamed": "%1 attention (%2)",
+  "tooltip.working": "%1 working",
+  "tooltip.done": "%1 done",
+  "tooltip.idle": "%1 idle",
+  "tooltip.unknown": "%1 unknown",
+  "tooltip.none": "No agents"
+}

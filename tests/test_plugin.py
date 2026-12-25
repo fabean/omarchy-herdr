@@ -142,6 +142,105 @@ class PluginTests(unittest.TestCase):
         self.assertFalse(state["online"])
         self.assertEqual(state["agents"], [])
 
+    def test_legacy_agents_are_named_by_their_pane_title(self):
+        self.reply("herdr", {"result": {"agents": [
+            {"pane_id": "wZ:p1W", "agent": "mistral-vibe", "agent_status": "working",
+             "cwd": "/work/loom", "terminal_title_stripped": ">> weave monitor"},
+            {"pane_id": "wZ:p2G", "agent": "mistral-vibe", "agent_status": "idle",
+             "cwd": "/work/loom", "terminal_title_stripped": "Legacy queue database topics",
+             "foreground_cwd": "/work/loom/sub"},
+        ]}})
+        state = self.state()
+        # Both agents work in the same repository, so the directory name would
+        # label them alike; the pane title is what tells them apart.
+        self.assertEqual([agent["name"] for agent in state["agents"]],
+                         ["weave monitor", "Legacy queue database topics"])
+        self.assertEqual(state["agents"][0]["agent"], "mistral-vibe")
+        self.assertEqual(state["agents"][1]["cwd"], "/work/loom/sub")
+
+    def test_legacy_prompt_titles_fall_back_to_the_directory_name(self):
+        # An agent that never sets a title leaves the shell prompt there.
+        self.reply("herdr", {"result": {"agents": [
+            {"pane_id": "wZ:p15", "agent": "agy", "agent_status": "idle",
+             "cwd": "/home/user/projects/loom", "terminal_title": "user@box:~/projects/loom",
+             "terminal_title_stripped": "user@box:~/projects/loom"},
+            {"pane_id": "wZ:p2D", "agent": "agy", "agent_status": "idle",
+             "cwd": "/home/user/projects/loom/"},
+        ]}})
+        state = self.state()
+        self.assertEqual([agent["name"] for agent in state["agents"]], ["loom", "loom"])
+        self.assertEqual([agent["agent"] for agent in state["agents"]], ["agy", "agy"])
+
+    def test_legacy_explicit_rename_wins_over_the_pane_title(self):
+        self.reply("herdr", {"result": {"agents": [
+            {"pane_id": "wZ:p1", "agent_status": "working", "cwd": "/work/api",
+             "name": "reviewer", "terminal_title_stripped": ">> refactor api"},
+        ]}})
+        self.assertEqual(self.state()["agents"][0]["name"], "reviewer")
+
+    def test_legacy_agents_keep_a_stable_order_without_titles(self):
+        self.reply("herdr", {"result": {"agents": [
+            {"pane_id": "wZ:p2D", "agent_status": "idle", "cwd": "/work/loom"},
+            {"pane_id": "wZ:p15", "agent_status": "idle", "cwd": "/work/loom"},
+        ]}})
+        state = self.state()
+        self.assertEqual([agent["paneId"] for agent in state["agents"]], ["wZ:p15", "wZ:p2D"])
+
+    def test_legacy_agent_without_a_directory_is_named_by_its_pane(self):
+        self.reply("herdr", {"result": {"agents": [{"pane_id": "tab1:pane2"}]}})
+        state = self.state()
+        self.assertEqual(state["agents"][0]["name"], "tab1:pane2")
+        self.assertEqual(state["agents"][0]["status"], "unknown")
+
+    def test_legacy_named_sessions_are_all_polled(self):
+        self.reply("herdr session", {"sessions": [
+            {"name": "default", "running": True, "default": True},
+            {"name": "work", "running": True, "default": False},
+            {"name": "old", "running": False, "default": False},
+        ]})
+        self.config["herdr agent"] = {"stdout": json.dumps({"result": {"agents": [
+            {"pane_id": "wZ:p1", "agent_status": "working", "cwd": "/work/api"}]}})}
+        self.config["herdr --session"] = {"stdout": json.dumps({"result": {"agents": [
+            {"pane_id": "w1:p2", "agent_status": "blocked", "cwd": "/work/web",
+             "terminal_title_stripped": ">> fix checkout"}]}})}
+        state = self.state()
+        self.assertTrue(state["multiSession"])
+        # Blocked first, and each agent carries the session it was read from.
+        self.assertEqual([agent["session"] for agent in state["agents"]], ["work", "default"])
+        self.assertEqual(state["agents"][0]["name"], "fix checkout")
+        # A stopped session has no server to answer, so it is not asked.
+        self.assertEqual([call for call in self.calls() if call[:2] == ["herdr", "--session"]],
+                         [["herdr", "--session", "work", "agent", "list"]])
+
+    def test_single_session_keeps_the_default_poll_and_leaves_names_alone(self):
+        self.reply("herdr session", {"sessions": [{"name": "default", "running": True}]})
+        self.reply("herdr agent", {"result": {"agents": [
+            {"pane_id": "wZ:p1", "agent_status": "idle", "cwd": "/work/api"}]}})
+        state = self.state()
+        self.assertFalse(state["multiSession"])
+        self.assertEqual(state["agents"][0]["session"], "default")
+        self.assertFalse(any(call[:2] == ["herdr", "--session"] for call in self.calls()))
+
+    def test_session_listing_failure_falls_back_to_the_default_poll(self):
+        self.config["herdr session"] = {"code": 1}
+        self.reply("herdr agent", {"result": {"agents": [
+            {"pane_id": "wZ:p1", "agent_status": "idle"}]}})
+        state = self.state()
+        self.assertFalse(state["multiSession"])
+        self.assertEqual(state["total"], 1)
+
+    def test_sessions_outside_the_focus_rules_are_skipped(self):
+        self.reply("herdr session", {"sessions": [
+            {"name": "default", "running": True},
+            {"name": "../evil", "running": True},
+            {"name": "--force", "running": True},
+            {"name": 7, "running": True},
+        ]})
+        self.reply("herdr agent", {"result": {"agents": []}})
+        state = self.state()
+        self.assertFalse(state["multiSession"])
+        self.assertFalse(any(call[:2] == ["herdr", "--session"] for call in self.calls()))
+
     def test_core_focus_uses_gui_and_raises_its_window(self):
         self.config["herdr-app do"] = {}
         self.reply("hyprctl clients", [
@@ -172,6 +271,28 @@ class PluginTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(["setsid", "herdr-app"], self.calls())
 
+    def test_core_focus_keeps_asking_while_the_gui_starts(self):
+        # A GUI that has just been launched answers nothing until its window is
+        # up, which outlasts the twenty tries focus used to make: the shim below
+        # stays silent for thirty calls. A sleep that returns at once keeps the
+        # wait out of the test's runtime.
+        attempts = self.directory / "gui-attempts"
+        gui = self.bin / "herdr-app"
+        gui.write_text("#!/usr/bin/env bash\n"
+                       f'count=0\n[[ -r "{attempts}" ]] && count="$(<"{attempts}")"\n'
+                       f'count=$((count + 1))\necho "$count" > "{attempts}"\n'
+                       "[[ $count -ge 30 ]]\n")
+        gui.chmod(0o755)
+        (self.bin / "sleep").write_text("#!/usr/bin/env bash\nexit 0\n")
+        (self.bin / "sleep").chmod(0o755)
+        self.reply("hyprctl clients", [])
+
+        result = self.run_script("focus-agent.sh", "", "default", "t1", "core")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(["setsid", "herdr-app"], self.calls())
+        self.assertGreaterEqual(int(attempts.read_text()), 30)
+
     def test_core_focus_failure_does_not_launch_another_running_gui(self):
         self.config["herdr-app status"] = {}
         result = self.run_script("focus-agent.sh", "", "default", "t1", "core")
@@ -191,6 +312,14 @@ class PluginTests(unittest.TestCase):
         result = self.run_script("focus-agent.sh", "", "default", "tab1:pane2")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(["herdr", "agent", "focus", "tab1:pane2"], self.calls())
+
+    def test_legacy_focus_reaches_a_named_session(self):
+        self.reply("hyprctl clients", [])
+        self.config["ps"] = {}
+        self.config["herdr"] = {}
+        result = self.run_script("focus-agent.sh", "", "work", "tab1:pane2")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(["herdr", "--session", "work", "agent", "focus", "tab1:pane2"], self.calls())
 
 
 if __name__ == "__main__":
