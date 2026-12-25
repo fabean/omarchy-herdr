@@ -271,6 +271,28 @@ class PluginTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(["setsid", "herdr-app"], self.calls())
 
+    def test_core_focus_keeps_asking_while_the_gui_starts(self):
+        # A GUI that has just been launched answers nothing until its window is
+        # up, which outlasts the twenty tries focus used to make: the shim below
+        # stays silent for thirty calls. A sleep that returns at once keeps the
+        # wait out of the test's runtime.
+        attempts = self.directory / "gui-attempts"
+        gui = self.bin / "herdr-app"
+        gui.write_text("#!/usr/bin/env bash\n"
+                       f'count=0\n[[ -r "{attempts}" ]] && count="$(<"{attempts}")"\n'
+                       f'count=$((count + 1))\necho "$count" > "{attempts}"\n'
+                       "[[ $count -ge 30 ]]\n")
+        gui.chmod(0o755)
+        (self.bin / "sleep").write_text("#!/usr/bin/env bash\nexit 0\n")
+        (self.bin / "sleep").chmod(0o755)
+        self.reply("hyprctl clients", [])
+
+        result = self.run_script("focus-agent.sh", "", "default", "t1", "core")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(["setsid", "herdr-app"], self.calls())
+        self.assertGreaterEqual(int(attempts.read_text()), 30)
+
     def test_core_focus_failure_does_not_launch_another_running_gui(self):
         self.config["herdr-app status"] = {}
         result = self.run_script("focus-agent.sh", "", "default", "t1", "core")
