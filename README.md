@@ -14,7 +14,7 @@ An Omarchy bar widget for monitoring [Herdr](https://herdr.dev) agents. It shows
 - OpenSSH when remote hosts are configured
 - An Omarchy-compatible Nerd Font for the status icons
 
-The plugin polls `herdr-core ls --json` every three seconds, including agents on machines registered with core. Terminals without an agent status (such as ordinary shells) and finished terminals are excluded. Blocked agents and errors receive the urgent indicator.
+The plugin polls `herdr-core ls --json` every three seconds, including agents on machines registered with core. The widget draws once per monitor but polls once per shell: the first copy runs the poll and the others render its result. Terminals without an agent status (such as ordinary shells) and finished terminals are excluded. Blocked agents and errors receive the urgent indicator.
 
 If core is unavailable, the plugin falls back to `herdr agent list` and the SSH targets listed in `remote-hosts`. SSH polling uses batch mode and short timeouts, so an offline host or one that needs a password cannot stall the bar. A successful core response, including an empty agent list, takes precedence over the legacy server. Polling does not start a stopped core server.
 
@@ -80,6 +80,10 @@ omarchy plugin remove io.github.fabean.herdr
 ```
 
 Removal deletes only the plugin checkout and removes the widget from the Omarchy bar configuration. It does not remove Herdr or its data.
+
+## Translations
+
+The panel's strings live in `i18n/en.json`, one flat JSON catalog per Omarchy language code (`en.json`, `da.json`, `pt-BR.json`). The widget follows the language picked under Setup > Region > Language without a restart, falls back to English for a string a catalog is missing, and formats numbers in that language. Copy `en.json` to `<code>.json` and translate the values to add a language; leave `%1` placeholders in place.
 
 ## Develop
 

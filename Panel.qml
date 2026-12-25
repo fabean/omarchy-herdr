@@ -36,42 +36,53 @@ Panel {
   })
   property bool refreshing: false
 
-  readonly property bool online: state && state.online === true
-  readonly property int total: Number(state.total || 0)
-  readonly property int working: Number(state.working || 0)
-  readonly property int blocked: Number(state.blocked || 0)
-  readonly property int errors: Number(state.errors || 0)
+  // The bar draws this widget once per monitor, and each copy would otherwise
+  // run its own poll: two screens meant two `herdr` calls, and two SSH rounds
+  // per remote host, every three seconds. The first live instance polls and the
+  // rest render what it produced.
+  readonly property var instances: bar && typeof bar.moduleWidgets === "function" ? bar.moduleWidgets(moduleName) : []
+  readonly property var source: instances.length > 0 ? instances[0] : root
+  readonly property var view: source && source !== root ? source.state : state
+
+  readonly property bool online: view && view.online === true
+  readonly property int total: Number(view.total || 0)
+  readonly property int working: Number(view.working || 0)
+  readonly property int blocked: Number(view.blocked || 0)
+  readonly property int errors: Number(view.errors || 0)
   readonly property int attentionCount: blocked + errors
   readonly property int activeCount: working + attentionCount
-  readonly property var agents: state && Array.isArray(state.agents) ? state.agents : []
-  readonly property bool remoteEnabled: state && state.remoteEnabled === true
-  readonly property bool sessionsEnabled: state && state.multiSession === true
+  readonly property var agents: view && Array.isArray(view.agents) ? view.agents : []
+  readonly property bool remoteEnabled: view && view.remoteEnabled === true
+  readonly property bool sessionsEnabled: view && view.multiSession === true
   readonly property color statusColor: attentionCount > 0 ? urgent : (working > 0 ? runningColor : foreground)
   readonly property string barText: {
     if (!online) return "󰚩 ×"
-    if (attentionCount > 0) return "󰚩 " + attentionCount
-    if (working > 0) return "󰚩 " + working
-    return "󰚩 " + total
+    if (attentionCount > 0) return "󰚩 " + Commons.I18n.formatNumber(attentionCount)
+    if (working > 0) return "󰚩 " + Commons.I18n.formatNumber(working)
+    return "󰚩 " + Commons.I18n.formatNumber(total)
   }
 
   // The bar shows one number, so hovering is where the rest of the picture
   // lives. The counts are ours; the one name that can appear is Herdr's, and
   // the bar renders the bubble as plain text (plugins/bar/Bar.qml tooltipLabel).
   readonly property string tooltipText: {
-    if (!online) return "Herdr is not running"
+    if (!online) return strings.t("tooltip.offline")
     var parts = []
     if (attentionCount > 0) {
       var blocking = firstAttentionLabel()
-      parts.push(attentionCount + " attention" + (blocking !== "" ? " (" + blocking + ")" : ""))
+      var wanting = Commons.I18n.formatNumber(attentionCount)
+      parts.push(blocking !== ""
+        ? strings.t("tooltip.attentionNamed").arg(wanting).arg(blocking)
+        : strings.t("tooltip.attention").arg(wanting))
     }
-    if (working > 0) parts.push(working + " working")
-    var doneCount = Number(state.done || 0)
-    if (doneCount > 0) parts.push(doneCount + " done")
-    var idleCount = Number(state.idle || 0)
-    if (idleCount > 0) parts.push(idleCount + " idle")
-    var unknownCount = Number(state.unknown || 0)
-    if (unknownCount > 0) parts.push(unknownCount + " unknown")
-    return parts.length > 0 ? parts.join(" · ") : "No agents"
+    if (working > 0) parts.push(strings.t("tooltip.working").arg(Commons.I18n.formatNumber(working)))
+    var doneCount = Number(view.done || 0)
+    if (doneCount > 0) parts.push(strings.t("tooltip.done").arg(Commons.I18n.formatNumber(doneCount)))
+    var idleCount = Number(view.idle || 0)
+    if (idleCount > 0) parts.push(strings.t("tooltip.idle").arg(Commons.I18n.formatNumber(idleCount)))
+    var unknownCount = Number(view.unknown || 0)
+    if (unknownCount > 0) parts.push(strings.t("tooltip.unknown").arg(Commons.I18n.formatNumber(unknownCount)))
+    return parts.length > 0 ? parts.join(" · ") : strings.t("tooltip.none")
   }
 
   visible: true
@@ -88,6 +99,10 @@ Panel {
   }
 
   function refresh() {
+    if (source && source !== root) {
+      source.refresh()
+      return
+    }
     if (stateProcess.running) return
     refreshing = true
     stateProcess.running = true
@@ -129,9 +144,12 @@ Panel {
     return "?"
   }
 
+  // A status Herdr has no catalog entry for still reads as a word rather than a
+  // key, which is also what a language that has not translated it yet shows.
   function statusLabel(status) {
-    var text = String(status || "unknown")
-    return text.charAt(0).toUpperCase() + text.slice(1)
+    var name = String(status || "unknown")
+    var fallback = name.charAt(0).toUpperCase() + name.slice(1)
+    return strings.t("status." + name, fallback)
   }
 
   // Where an agent comes from: the machine while Herdr aggregates several, the
@@ -142,7 +160,7 @@ Panel {
     var parts = []
     if (remoteEnabled) parts.push(String(agent.host || "") || "local")
     if (sessionsEnabled) parts.push(String(agent.session || "default"))
-    var name = String(agent.name || "Agent")
+    var name = String(agent.name || strings.t("agent.fallback"))
     return parts.length > 0 ? parts.join("/") + ": " + name : name
   }
 
@@ -174,15 +192,20 @@ Panel {
   }
 
   function heroDetail() {
-    if (!online) return "Offline"
-    if (activeCount > 0) return activeCount + " active"
-    return total + " agents"
+    if (!online) return strings.t("hero.detail.offline")
+    if (activeCount > 0) return strings.t("hero.detail.active").arg(Commons.I18n.formatNumber(activeCount))
+    return strings.tn("hero.detail.agents", total).arg(Commons.I18n.formatNumber(total))
   }
 
   onOpenedChanged: if (opened) {
     refresh()
     if (agentFlick) agentFlick.contentY = 0
     Qt.callLater(function() { keyCatcher.forceActiveFocus() })
+  }
+
+  Commons.Translations {
+    id: strings
+    directory: Qt.resolvedUrl("i18n")
   }
 
   Process {
@@ -214,7 +237,7 @@ Panel {
 
   Timer {
     interval: 3000
-    running: true
+    running: root.source === root
     repeat: true
     triggeredOnStart: true
     onTriggered: root.refresh()
@@ -282,7 +305,7 @@ Panel {
           PanelHero {
             width: parent.width
             title: "Herdr"
-            meta: root.online ? (root.activeCount > 0 ? "AGENTS IN MOTION" : "HERD AT REST") : "NOT RUNNING"
+            meta: root.online ? (root.activeCount > 0 ? strings.t("hero.meta.moving") : strings.t("hero.meta.rest")) : strings.t("hero.meta.offline")
             detail: root.heroDetail()
             foreground: root.foreground
             fontFamily: root.fontFamily
@@ -301,7 +324,7 @@ Panel {
           Text {
             visible: !root.online
             width: parent.width
-            text: "Herdr is not running"
+            text: strings.t("panel.offline")
             textFormat: Text.PlainText
             color: root.dim
             font.family: root.fontFamily
@@ -322,7 +345,7 @@ Panel {
             spacing: Style.space(8)
 
             PanelSectionHeader {
-              text: "OVERVIEW"
+              text: strings.t("panel.overview")
               foreground: root.foreground
               fontFamily: root.fontFamily
             }
@@ -331,10 +354,10 @@ Panel {
               width: parent.width
               spacing: Style.space(8)
 
-              SummaryCell { label: "Working"; value: root.working; active: root.working > 0; runningCell: true }
-              SummaryCell { label: "Attention"; value: root.attentionCount; active: root.attentionCount > 0; urgentCell: true }
-              SummaryCell { label: "Done"; value: Number(root.state.done || 0) }
-              SummaryCell { label: "Idle"; value: Number(root.state.idle || 0) }
+              SummaryCell { label: strings.t("summary.working"); value: root.working; active: root.working > 0; runningCell: true }
+              SummaryCell { label: strings.t("summary.attention"); value: root.attentionCount; active: root.attentionCount > 0; urgentCell: true }
+              SummaryCell { label: strings.t("summary.done"); value: Number(root.view.done || 0) }
+              SummaryCell { label: strings.t("summary.idle"); value: Number(root.view.idle || 0) }
             }
           }
 
@@ -350,7 +373,7 @@ Panel {
 
             PanelSectionHeader {
               width: parent.width
-              text: "AGENTS  ·  " + root.total
+              text: strings.t("panel.agents").arg(Commons.I18n.formatNumber(root.total))
               foreground: root.foreground
               fontFamily: root.fontFamily
             }
