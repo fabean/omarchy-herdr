@@ -14,11 +14,29 @@ collect_legacy() {
   else
     response="$(timeout 3s ssh -o BatchMode=yes -o ConnectTimeout=2 -o ConnectionAttempts=1 -- "$host" herdr agent list 2>/dev/null)" || return
   fi
-  jq -ce --arg host "$host" '.result.agents | select(type == "array") | map({
-    name: (.name // ((.cwd // "") | rtrimstr("/") | split("/") | last) // .pane_id // "Agent"),
-    status: (.agent_status // "unknown"), paneId: (.pane_id // ""),
-    cwd: (.cwd // ""), host: $host, session: "default", backend: "herdr"
-  })' <<< "$response" > "$output_file" 2>/dev/null || { rm -f -- "$output_file"; return 1; }
+  jq -ce --arg host "$host" '
+    # An explicit rename wins. Otherwise the pane title names the work, which is
+    # what a session with several agents in one repository needs: their working
+    # directories are all the same, so the directory name labels them all alike.
+    def title:
+      ([.name] | map(select(type == "string") | sub("^>+\\s*"; "") | gsub("^\\s+|\\s+$"; ""))
+        | map(select(. != "")) | .[0]) as $named
+      | ([.terminal_title_stripped, .terminal_title]
+          | map(select(type == "string") | sub("^>+\\s*"; "") | gsub("^\\s+|\\s+$"; ""))
+          # "user@host:~/src" is the shell prompt echoing as a title, not a label.
+          | map(select(. != "" and (test("^[^ @]+@[^ :]+:") | not))) | .[0]) as $titled
+      | ($named // $titled);
+    .result.agents | select(type == "array") | map({
+      name: (title
+        // (if ((.foreground_cwd // .cwd // "") | length) > 0
+            then ((.foreground_cwd // .cwd) | rtrimstr("/") | split("/") | last)
+            else null end)
+        // .pane_id // "Agent"),
+      status: (.agent_status // "unknown"),
+      agent: (.agent // ""),
+      paneId: (.pane_id // ""), cwd: (.foreground_cwd // .cwd // ""),
+      host: $host, session: "default", backend: "herdr"
+    })' <<< "$response" > "$output_file" 2>/dev/null || { rm -f -- "$output_file"; return 1; }
   touch "$output_file.online"
 }
 
@@ -90,4 +108,4 @@ jq -cn --argjson online "$any_online" --argjson remoteEnabled "$remote_enabled" 
    done: ($agents | map(select(.status == "done")) | length),
    idle: ($agents | map(select(.status == "idle")) | length),
    unknown: ($agents | map(select(.status | IN("working", "blocked", "error", "done", "idle") | not)) | length),
-   agents: ($agents | sort_by(rank, .host, .cwd))}'
+   agents: ($agents | sort_by(rank, .host, .cwd, .name, .paneId, .terminalId))}'
