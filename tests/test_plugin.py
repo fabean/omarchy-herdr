@@ -192,6 +192,54 @@ class PluginTests(unittest.TestCase):
         self.assertEqual(state["agents"][0]["name"], "tab1:pane2")
         self.assertEqual(state["agents"][0]["status"], "unknown")
 
+    def test_legacy_records_carry_the_identity_and_container_fields(self):
+        # tests/fixtures/legacy-agents.json keeps the shape of a real capture,
+        # with values replaced. It covers the states a live herd rarely shows:
+        # blocked, error, done, a status Herdr does not classify, an empty
+        # title, a shell-prompt title, and a directory an agent changed into.
+        self.config["herdr agent"] = {"stdout": (ROOT / "tests" / "fixtures" / "legacy-agents.json").read_text()}
+        state = self.state()
+        by_pane = {agent["paneId"]: agent for agent in state["agents"]}
+
+        blocked = by_pane["wZ:p3"]
+        self.assertEqual(blocked["status"], "blocked")
+        self.assertEqual(blocked["key"], "default/wZ:p3")
+        self.assertEqual((blocked["workspace"], blocked["tab"]), ("wZ", "wZ:t2"))
+        # The pane title is still the shell prompt, so the repository names it.
+        self.assertEqual(blocked["name"], "atlas")
+        self.assertEqual(blocked["cwd"], "/home/user/projects/atlas/apps/api")
+
+        working = by_pane["wZ:p1"]
+        self.assertEqual(working["name"], "atlas migration")
+        self.assertTrue(working["focused"])
+
+        self.assertEqual(by_pane["w16:p1"]["status"], "done")
+        self.assertEqual(by_pane["wR:p2"]["status"], "error")
+        # No title: the directory the pane started in names it, and that same
+        # directory is the group it belongs to.
+        self.assertEqual(by_pane["wR:p2"]["name"], "user")
+        self.assertEqual(by_pane["wR:p2"]["repo"], "user")
+        self.assertEqual(by_pane["wR:p9"]["status"], "waiting-for-input")
+        self.assertEqual(by_pane["w16:p5"]["name"], "Legacy queue database topics")
+        # Labels and groups stay put when the agent changes directory.
+        self.assertEqual(blocked["repo"], "atlas")
+        self.assertEqual(working["repo"], "atlas")
+
+    def test_core_records_carry_the_identity_and_skip_finished_terminals(self):
+        self.config["herdr-core server"] = {"stdout": "{}"}
+        self.config["herdr-core ls"] = {"stdout": (ROOT / "tests" / "fixtures" / "core-terminals.json").read_text()}
+        state = self.state()
+        by_key = {agent["key"]: agent for agent in state["agents"]}
+
+        self.assertIn("t1", by_key)
+        self.assertIn("vps/t2", by_key)
+        self.assertNotIn("t4", by_key)  # finished
+        self.assertEqual(by_key["vps/t2"]["host"], "vps")
+        self.assertEqual(by_key["vps/t2"]["repo"], "beacon")
+        self.assertEqual(by_key["t1"]["name"], "atlas migration")
+        self.assertEqual(by_key["t1"]["repo"], "atlas")
+        self.assertEqual(by_key["t1"]["status"], "working")
+
     def test_legacy_named_sessions_are_all_polled(self):
         self.reply("herdr session", {"sessions": [
             {"name": "default", "running": True, "default": True},

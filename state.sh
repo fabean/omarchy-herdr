@@ -32,13 +32,24 @@ collect_legacy() {
       | ($named // $titled);
     .result.agents | select(type == "array") | map({
       name: (title
-        // (if ((.foreground_cwd // .cwd // "") | length) > 0
-            then ((.foreground_cwd // .cwd) | rtrimstr("/") | split("/") | last)
+        // (if ((.cwd // "") | length) > 0
+            then (.cwd | rtrimstr("/") | split("/") | last)
             else null end)
         // .pane_id // "Agent"),
       status: (.agent_status // "unknown"),
       agent: (.agent // ""),
-      paneId: (.pane_id // ""), cwd: (.foreground_cwd // .cwd // ""),
+      # Identity the panel holds on to across polls: a pane keeps its id while
+      # the status, title, and directory inside it keep changing.
+      key: ([$host, $session,
+             (if ((.pane_id // "") | length) > 0 then .pane_id else (.terminal_id // "") end)]
+            | map(select(. != "")) | join("/")),
+      paneId: (.pane_id // ""),
+      # Where the pane started: stable enough to group and label by, while `cwd`
+      # follows the agent into subdirectories.
+      repo: ((.cwd // "") | rtrimstr("/") | split("/") | last),
+      cwd: (.foreground_cwd // .cwd // ""),
+      workspace: (.workspace_id // ""), tab: (.tab_id // ""),
+      focused: (.focused == true),
       host: $host, session: $session, backend: "herdr"
     })' <<< "$response" > "$output_file" 2>/dev/null || { rm -f -- "$output_file"; return 1; }
   touch "$output_file.online"
@@ -70,9 +81,15 @@ collect_core() {
         select(($status | type) == "string" and $status != "") |
         select((.address | type) == "string" and .address != "") |
         (.foreground.cwd // .cwd // "") as $cwd |
+        ((.cwd // .foreground.cwd // "") | rtrimstr("/") | split("/") | last) as $repo |
         {
-          name: (.name // .where // (if $cwd != "" then ($cwd | rtrimstr("/") | split("/") | last) else .address end)),
-          status: $status, terminalId: .address, paneId: "", cwd: $cwd,
+          name: (.name // .where // (if $repo != "" then $repo else .address end)),
+          status: $status, terminalId: .address, paneId: "", cwd: $cwd, repo: $repo,
+          # Core addresses are already unique per machine, which is what the
+          # panel needs to keep a row selected across polls.
+          key: .address,
+          workspace: (.workspace // ""), tab: (.tab // ""),
+          focused: (.focused == true),
           host: (.address | split("/") | .[0:-1] | join("/")),
           session: "default", backend: "core"
         }
@@ -137,4 +154,4 @@ jq -cn --argjson online "$any_online" --argjson remoteEnabled "$remote_enabled" 
    done: ($agents | map(select(.status == "done")) | length),
    idle: ($agents | map(select(.status == "idle")) | length),
    unknown: ($agents | map(select(.status | IN("working", "blocked", "error", "done", "idle") | not)) | length),
-   agents: ($agents | sort_by(rank, .host, .session, .cwd, .name, .paneId, .terminalId))}'
+   agents: ($agents | sort_by(rank, .host, .session, .cwd, .name, .key))}'

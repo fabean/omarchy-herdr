@@ -1,0 +1,37 @@
+{
+  "terminals": [
+    {
+      "address": "t1",
+      "name": "atlas migration",
+      "status": {
+        "state": "working"
+      },
+      "foreground": {
+        "cwd": "/home/user/projects/atlas"
+      }
+    },
+    {
+      "address": "vps/t2",
+      "where": "Remote / Review",
+      "status": "blocked",
+      "cwd": "/srv/beacon"
+    },
+    {
+      "address": "t3",
+      "status": "idle",
+      "cwd": "/home/user"
+    },
+    {
+      "address": "t4",
+      "status": "done",
+      "state": "finished",
+      "cwd": "/home/user/projects/beacon"
+    }
+  ],
+  "machines": [
+    {
+      "name": "vps",
+      "state": "connected"
+    }
+  ]
+}
