@@ -97,6 +97,12 @@ Run the compatibility tests (Python 3, Bash, and `jq`):
 python -m unittest discover -s tests -v
 ```
 
+Run the list logic tests (node, no display needed):
+
+```bash
+node tests/logic/test-list-logic.mjs
+```
+
 Validate the plugin against the installed Omarchy manifest schema:
 
 ```bash

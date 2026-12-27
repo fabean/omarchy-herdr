@@ -119,7 +119,7 @@ filter that matches nothing shows an empty state naming the query.
 | printable characters | extend the filter (the search line keeps focus) |
 | Backspace, Ctrl+Backspace, Ctrl+U | delete a character, a word, the filter |
 | Up, Down | move the selection, revealing it |
-| Enter, Space | focus the selected agent |
+| Enter, Space | focus the selected agent; with nothing selected, the first row |
 | Escape | clear the filter; when it is already empty, close the panel |
 | Ctrl+G | cycle the grouping |
 | Ctrl+R | refresh now |
@@ -135,11 +135,17 @@ behaviour, no changes to the bar label.
 
 ## 9. What proves it
 
-- Recorded payload fixtures (`tests/fixtures/`) driving the existing Python
-  suite, so field mapping and ordering are checked against captured shapes.
-- `qmllint`, `omarchy plugin validate`, and rendered states from
-  `omarchy agent look plugin`, compared against this spec's tables.
-- A churn counter: delegate creations across a poll that changes only statuses
-  must be zero; a population of 200 synthetic agents must render and filter.
-- Filter cost measured around the filter function, reported rather than felt.
+- Recorded payload fixtures (`tests/fixtures/`) driving the Python suite, so field
+  mapping and ordering are checked against captured shapes.
+- `tests/logic/test-list-logic.mjs` runs the pure list logic under node: folding,
+  token matching across every field, grouping labels and counts, empty results,
+  label stability, and the rebuild signature. It asserts that a status-only change
+  keeps the signature (no rebuild) while an identity or filter change rebuilds, and
+  times a 200-record filter.
+- `qmllint`, `omarchy plugin validate`, and the Python suite.
+- Rendered states, compared against this spec's tables: the panel opened on a live
+  desktop showing the search line, the group chip, section headers with counts, the
+  focused marker, the selection highlight, and the hint line.
+- `AgentList.delegateCreations` and `AgentList.rebuilds` exist as diagnostics for
+  measuring delegate churn in a running shell.
 - A day of keyboard-only use on a real herd.
