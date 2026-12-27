@@ -42,7 +42,7 @@ omarchy plugin enable io.github.fabean.herdr --section right
 - Left-click the widget to open or close the agent panel.
 - Click an agent to show it in Herdr, including remote agents and sub-agents. The plugin raises the desktop GUI and opens it when needed. Legacy agents still focus or open the terminal-based Herdr client.
 - Right-click the widget to refresh immediately.
-- In the panel, press `R` or `Enter` to refresh and `Escape` to close.
+- In the panel, type to filter the list, use the arrow keys to move, and press `Enter` to focus the selected agent. `Ctrl+G` cycles the grouping (attention, repository, workspace, program, session), `Ctrl+R` refreshes, and `Escape` clears the filter before it closes the panel.
 - When Herdr is unavailable, the widget displays an offline indicator.
 
 ## Remote hosts
@@ -84,6 +84,10 @@ Removal deletes only the plugin checkout and removes the widget from the Omarchy
 ## Translations
 
 The panel's strings live in `i18n/en.json`, one flat JSON catalog per Omarchy language code (`en.json`, `da.json`, `pt-BR.json`). The widget follows the language picked under Setup > Region > Language without a restart, falls back to English for a string a catalog is missing, and formats numbers in that language. Copy `en.json` to `<code>.json` and translate the values to add a language; leave `%1` placeholders in place.
+
+## The agent list
+
+`docs/agent-list.md` is the spec the list implements: the record, its identity key, the canonical order, the filter and grouping functions, and the selection and rebuild rules. Read it before changing the panel.
 
 ## Develop
 

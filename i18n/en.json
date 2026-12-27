@@ -29,5 +29,21 @@
   "tooltip.done": "%1 done",
   "tooltip.idle": "%1 idle",
   "tooltip.unknown": "%1 unknown",
-  "tooltip.none": "No agents"
+  "tooltip.none": "No agents",
+  "list.search": "Filter agents…",
+  "list.groupButton": "Group: %1",
+  "list.mode.attention": "Attention",
+  "list.mode.repo": "Repository",
+  "list.mode.workspace": "Workspace",
+  "list.mode.program": "Program",
+  "list.mode.session": "Session",
+  "list.group.attention": "Needs you",
+  "list.group.working": "Working",
+  "list.group.done": "Done",
+  "list.group.idle": "Idle",
+  "list.group.other": "Other",
+  "list.group.none": "Ungrouped",
+  "list.empty.herd": "No agents running",
+  "list.empty.filter": "No agents match “%1”",
+  "list.hint": "Arrows move · Enter focuses · Ctrl+G groups · Esc clears"
 }
