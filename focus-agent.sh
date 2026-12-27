@@ -25,8 +25,12 @@ if [[ $backend == core ]]; then
     # A running GUI may reject a stale address; opening another window cannot fix it.
     timeout 1s "$gui" status >/dev/null 2>&1 && exit 1
     setsid "$gui" </dev/null >/dev/null 2>&1 &
+    # A GUI that is still coming up answers nothing, so keep asking while it
+    # starts. The deadline bounds a GUI that never gets there, so a click cannot
+    # hang on a broken install.
     focused=false
-    for (( attempt=0; attempt<20; attempt++ )); do
+    deadline=$(( SECONDS + 6 ))
+    while (( SECONDS < deadline )); do
       if timeout 0.5s "$gui" do agent.focus --terminal "$pane" >/dev/null 2>&1; then
         focused=true
         break

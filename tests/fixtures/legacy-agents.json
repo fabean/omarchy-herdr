@@ -1,0 +1,83 @@
+{
+  "id": "cli:agent:list",
+  "result": {
+    "agents": [
+      {
+        "agent": "codex",
+        "agent_status": "blocked",
+        "cwd": "/home/user/projects/atlas",
+        "foreground_cwd": "/home/user/projects/atlas/apps/api",
+        "focused": false,
+        "pane_id": "wZ:p3",
+        "tab_id": "wZ:t2",
+        "terminal_id": "term_1",
+        "terminal_title": "user@box:~/projects/atlas",
+        "terminal_title_stripped": "user@box:~/projects/atlas",
+        "workspace_id": "wZ"
+      },
+      {
+        "agent": "mistral-vibe",
+        "agent_status": "working",
+        "completion_seq": 12,
+        "cwd": "/home/user/projects/atlas",
+        "foreground_cwd": "/home/user/projects/atlas",
+        "focused": true,
+        "pane_id": "wZ:p1",
+        "tab_id": "wZ:t1",
+        "terminal_id": "term_2",
+        "terminal_title": ">> atlas migration",
+        "terminal_title_stripped": ">> atlas migration",
+        "workspace_id": "wZ"
+      },
+      {
+        "agent": "mistral-vibe",
+        "agent_status": "idle",
+        "cwd": "/home/user/projects/beacon",
+        "focused": false,
+        "pane_id": "w16:p5",
+        "tab_id": "w16:t5",
+        "terminal_id": "term_3",
+        "terminal_title": "Legacy queue database topics",
+        "terminal_title_stripped": "Legacy queue database topics",
+        "workspace_id": "w16"
+      },
+      {
+        "agent": "agy",
+        "agent_status": "done",
+        "cwd": "/home/user/projects/beacon",
+        "focused": false,
+        "pane_id": "w16:p1",
+        "tab_id": "w16:t1",
+        "terminal_id": "term_4",
+        "terminal_title": "user@box:~/projects/beacon",
+        "terminal_title_stripped": "user@box:~/projects/beacon",
+        "workspace_id": "w16"
+      },
+      {
+        "agent": "agy",
+        "agent_status": "error",
+        "cwd": "/home/user",
+        "focused": false,
+        "pane_id": "wR:p2",
+        "tab_id": "wR:t2",
+        "terminal_id": "term_5",
+        "terminal_title": "",
+        "terminal_title_stripped": "",
+        "workspace_id": "wR"
+      },
+      {
+        "agent": "codex",
+        "agent_status": "waiting-for-input",
+        "cwd": "/home/user",
+        "focused": false,
+        "pane_id": "wR:p9",
+        "tab_id": "wR:t9",
+        "terminal_id": "term_6",
+        "terminal_title": ">> release notes",
+        "terminal_title_stripped": ">> release notes",
+        "workspace_id": "wR"
+      }
+    ],
+    "type": "agent_list"
+  }
+}
