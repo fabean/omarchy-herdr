@@ -43,7 +43,7 @@ omarchy plugin enable io.github.fabean.herdr --section right
 - Click an agent to show it in Herdr, including remote agents and sub-agents. The plugin raises the desktop GUI and opens it when needed. Legacy agents still focus or open the terminal-based Herdr client.
 - Right-click the widget to refresh immediately.
 - In the panel, type to filter the list, use the arrow keys to move, and press `Enter` to focus the selected agent. `Ctrl+G` cycles the grouping (attention, repository, workspace, program, session), `Ctrl+R` refreshes, and `Escape` clears the filter before it closes the panel.
-- **Compact** is the default layout: a small status header and more room for agents. **Comfortable** restores the large hero, overview cards, and pane addresses. Click the layout icon or press `Ctrl+L` to switch; the choice is saved in the widget's inline `shell.json` entry as `"layout": "compact"` or `"layout": "comfortable"`.
+- **Compact** is the default layout: a small title badge, a separate nonzero status line, and more room for agents. **Comfortable** restores the large hero, overview cards, and pane addresses. Click the layout icon or press `Ctrl+L` to switch; the choice is saved in the widget's inline `shell.json` entry as `"layout": "compact"` or `"layout": "comfortable"`.
 - The group button shows its shortcut on hover, the search line has a clear button while filtering, and a filtered header shows both matching and total counts.
 - When Herdr is unavailable, the widget displays an offline indicator.
 

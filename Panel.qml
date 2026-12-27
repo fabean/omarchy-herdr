@@ -158,11 +158,16 @@ Panel {
 
   function compactSummary() {
     if (!online) return strings.t("hero.meta.offline")
-    return strings.t("hero.summary")
-      .arg(Commons.I18n.formatNumber(working))
-      .arg(Commons.I18n.formatNumber(attentionCount))
-      .arg(Commons.I18n.formatNumber(Number(view.done || 0)))
-      .arg(Commons.I18n.formatNumber(Number(view.idle || 0)))
+    var parts = []
+    if (working > 0) parts.push(strings.t("tooltip.working").arg(Commons.I18n.formatNumber(working)))
+    if (attentionCount > 0) parts.push(strings.t("tooltip.attention").arg(Commons.I18n.formatNumber(attentionCount)))
+    var doneCount = Number(view.done || 0)
+    if (doneCount > 0) parts.push(strings.t("tooltip.done").arg(Commons.I18n.formatNumber(doneCount)))
+    var idleCount = Number(view.idle || 0)
+    if (idleCount > 0) parts.push(strings.t("tooltip.idle").arg(Commons.I18n.formatNumber(idleCount)))
+    var unknownCount = Number(view.unknown || 0)
+    if (unknownCount > 0) parts.push(strings.t("tooltip.unknown").arg(Commons.I18n.formatNumber(unknownCount)))
+    return parts.length > 0 ? parts.join(" · ") : strings.t("tooltip.none")
   }
 
   // Omarchy's inline entry makes the choice live and persistent without a
@@ -259,10 +264,11 @@ Panel {
       PanelHero {
         width: parent.width
         title: "Herdr"
-        meta: root.online
-          ? (root.compactLayout ? root.compactSummary()
-            : (root.activeCount > 0 ? strings.t("hero.meta.moving") : strings.t("hero.meta.rest")))
-          : strings.t("hero.meta.offline")
+        meta: {
+          if (!root.online) return strings.t("hero.meta.offline")
+          if (root.compactLayout) return ""
+          return root.activeCount > 0 ? strings.t("hero.meta.moving") : strings.t("hero.meta.rest")
+        }
         detail: root.heroDetail()
         foreground: root.foreground
         fontFamily: root.fontFamily
@@ -276,6 +282,25 @@ Panel {
             font.pixelSize: root.compactLayout ? Style.font.title : Style.font.display
           }
         }
+      }
+
+      // Compact keeps the active badge with the title, but gives the summary
+      // its own row instead of squeezing it into PanelHero's two-line meta.
+      // The inset matches PanelHero's icon slot, and the column gap plus this
+      // padding keeps the badge clear of the text below it.
+      Text {
+        visible: root.online && root.compactLayout
+        width: parent.width
+        text: root.compactSummary().toUpperCase()
+        textFormat: Text.PlainText
+        color: root.dim
+        font.family: root.fontFamily
+        font.pixelSize: Style.font.caption
+        font.bold: true
+        font.letterSpacing: 1.2
+        elide: Text.ElideRight
+        leftPadding: Style.space(14) + Style.heroIconSlot
+        topPadding: Style.space(2)
       }
 
       Text {

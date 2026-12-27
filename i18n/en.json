@@ -2,7 +2,6 @@
   "hero.meta.moving": "AGENTS IN MOTION",
   "hero.meta.rest": "HERD AT REST",
   "hero.meta.offline": "NOT RUNNING",
-  "hero.summary": "%1 working · %2 attention · %3 done · %4 idle",
   "hero.detail.offline": "Offline",
   "hero.detail.active": "%1 active",
   "hero.detail.agents": {

@@ -106,8 +106,9 @@ the query.
 filter, grouping, selection, and rebuild rules:
 
 - **Compact** (the default) uses a smaller hero, replaces the overview cards
-  with a one-line status summary, gives the saved space to the list, and omits
-  the low-level pane address from row metadata.
+  with a one-line nonzero status summary on its own row, gives the saved space
+  to the list, and omits the low-level pane address from row metadata. The
+  active badge stays with the title rather than crowding the summary below.
 - **Comfortable** keeps the larger hero, overview cards, and pane address.
 - List height includes rows, section delegates, and their spacing, capped at
   460 in Compact and 340 in Comfortable; section headers never consume rows

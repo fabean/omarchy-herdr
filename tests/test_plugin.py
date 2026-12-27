@@ -373,7 +373,7 @@ class PluginTests(unittest.TestCase):
     def test_translation_catalog_covers_static_and_layout_keys(self):
         catalog = json.loads((ROOT / "i18n" / "en.json").read_text())
         required = {
-            "hero.summary", "panel.agentsFiltered", "list.clear",
+            "panel.agentsFiltered", "list.clear",
             "list.groupTooltip", "list.layoutTooltip", "list.focused",
             "list.layout.compact", "list.layout.comfortable",
         }
