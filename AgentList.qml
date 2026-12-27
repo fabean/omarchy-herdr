@@ -14,12 +14,16 @@ Item {
   property var agents: []
   property color foreground: Commons.Color.foreground
   property color urgent: Commons.Color.urgent
-  property color dim: Qt.darker(foreground, 1.4)
+  property color dim: Util.mix(Commons.Color.muted, foreground, 0.65)
   property color runningColor: Commons.Color.accent
   property string fontFamily: Style.font.family
   property bool remoteEnabled: false
   property bool sessionsEnabled: false
   property string fallbackLabel: "Agent"
+  property string layoutMode: "compact"
+  property string homeDirectory: ""
+  readonly property string normalizedLayout: Logic.normalizeLayout(layoutMode)
+  readonly property bool compactLayout: normalizedLayout === "compact"
 
   property string filterText: ""
   property int groupMode: 0
@@ -34,7 +38,10 @@ Item {
   readonly property string groupModeName: groupModes[groupMode]
   readonly property string locale: Commons.I18n.formatLocale
   readonly property int rowHeight: Style.space(46)
-  readonly property int listHeight: Math.min(Math.max(rowModel.count, 1) * rowHeight, Style.space(340))
+  readonly property int sectionHeight: Style.space(26)
+  readonly property int listSpacing: Style.space(2)
+  readonly property int listHeight: Logic.listHeight(rowModel.count, sectionTotal,
+    rowHeight, sectionHeight, listSpacing, Style.space(compactLayout ? 460 : 340))
   readonly property string emptyStateText: {
     if (agents.length === 0) return strings.t("list.empty.herd")
     return strings.t("list.empty.filter").arg(filterText)
@@ -42,6 +49,7 @@ Item {
 
   signal agentActivated(var agent)
   signal closeRequested()
+  signal layoutChangeRequested()
   signal panelSwitchRequested(int direction)
   signal refreshRequested()
 
@@ -50,6 +58,7 @@ Item {
 
   property var agentsByKey: ({})
   property var sectionCounts: ({})
+  property int sectionTotal: 0
   property string modelSignature: ""
 
   Commons.Translations {
@@ -90,6 +99,7 @@ Item {
     var built = Logic.buildRows(agents, filterText, locale, sectionFor)
     agentsByKey = built.lookup
     sectionCounts = built.counts
+    sectionTotal = Object.keys(built.counts).length
     if (built.signature === modelSignature) return
     modelSignature = built.signature
     rebuilds += 1
@@ -101,6 +111,15 @@ Item {
     var keys = []
     for (var i = 0; i < rowModel.count; i++) keys.push(String(rowModel.get(i).key))
     return keys
+  }
+
+  // Opening the panel must not make the first agent look chosen. Enter still
+  // activates the first row when nothing is selected, and the first arrow key
+  // establishes a visible keyboard cursor.
+  function clearSelection() {
+    selectedKey = ""
+    agentList.currentIndex = -1
+    if (rowModel.count > 0) agentList.positionViewAtIndex(0, ListView.Beginning)
   }
 
   // Selection is a key. If it survived the rebuild it stays; otherwise the row
@@ -197,6 +216,7 @@ Item {
     }
     if (event.modifiers & Qt.ControlModifier) {
       if (event.key === Qt.Key_G) { cycleGroup(); event.accepted = true; return }
+      if (event.key === Qt.Key_L) { layoutChangeRequested(); event.accepted = true; return }
       if (event.key === Qt.Key_R) { refreshRequested(); event.accepted = true; return }
     }
     if (Util.editsFilter(event, filterText)) {
@@ -224,12 +244,28 @@ Item {
 
       Item {
         id: searchBox
-        width: parent.width - groupChip.width - parent.spacing
+        width: Math.max(0, parent.width - groupChip.width - layoutButton.width - parent.spacing * 2)
         height: parent.height
+
+        Text {
+          id: searchIcon
+          anchors.left: parent.left
+          anchors.verticalCenter: parent.verticalCenter
+          text: "󰍉"
+          textFormat: Text.PlainText
+          color: root.dim
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.body
+        }
 
         FilterInput {
           id: filterInput
-          anchors.fill: parent
+          anchors.left: searchIcon.right
+          anchors.leftMargin: Style.space(6)
+          anchors.right: parent.right
+          anchors.rightMargin: clearFilter.visible ? clearFilter.width + Style.space(4) : 0
+          anchors.top: parent.top
+          anchors.bottom: parent.bottom
           keyHandler: keyHandler
           color: root.foreground
           font.family: root.fontFamily
@@ -237,8 +273,27 @@ Item {
           onTextChanged: root.setFilter(text)
         }
 
+        PanelActionButton {
+          id: clearFilter
+          anchors.right: parent.right
+          anchors.verticalCenter: parent.verticalCenter
+          visible: root.filterText !== ""
+          iconText: "✕"
+          fontSize: Style.font.bodySmall
+          tooltipText: strings.t("list.clear")
+          foreground: root.foreground
+          fontFamily: root.fontFamily
+          onClicked: {
+            root.setFilter("")
+            root.focusSearch()
+          }
+        }
+
         Text {
-          anchors.fill: parent
+          anchors.left: filterInput.left
+          anchors.right: filterInput.right
+          anchors.top: filterInput.top
+          anchors.bottom: filterInput.bottom
           verticalAlignment: Text.AlignVCenter
           visible: !root.filterText && !filterInput.preeditText
           text: strings.t("list.search")
@@ -252,19 +307,39 @@ Item {
 
       Rectangle {
         id: groupChip
-        width: groupChipLabel.implicitWidth + Style.space(14)
+        width: Math.min(groupChipLabel.implicitWidth + groupChevron.implicitWidth + Style.space(24),
+          Math.max(Style.space(120), parent.width - Style.space(190)))
         height: parent.height
         radius: Style.cornerRadius
+        border.width: Style.spacing.hairline
+        border.color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.14)
         color: groupChipMouse.containsMouse
           ? Style.selectedFillFor(root.foreground, root.runningColor)
           : Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.06)
 
         Text {
           id: groupChipLabel
-          anchors.centerIn: parent
+          anchors.left: parent.left
+          anchors.leftMargin: Style.space(7)
+          anchors.right: groupChevron.left
+          anchors.rightMargin: Style.space(4)
+          anchors.verticalCenter: parent.verticalCenter
           text: strings.t("list.groupButton").arg(strings.t("list.mode." + root.groupModeName))
           textFormat: Text.PlainText
           color: root.foreground
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.caption
+          elide: Text.ElideRight
+        }
+
+        Text {
+          id: groupChevron
+          anchors.right: parent.right
+          anchors.rightMargin: Style.space(7)
+          anchors.verticalCenter: parent.verticalCenter
+          text: "󰅀"
+          textFormat: Text.PlainText
+          color: root.dim
           font.family: root.fontFamily
           font.pixelSize: Style.font.caption
         }
@@ -276,12 +351,34 @@ Item {
           cursorShape: Qt.PointingHandCursor
           onClicked: root.cycleGroup()
         }
+
+        PanelToolTip {
+          visible: groupChipMouse.containsMouse
+          text: strings.t("list.groupTooltip")
+          fontFamily: root.fontFamily
+        }
+      }
+
+      PanelActionButton {
+        id: layoutButton
+        size: parent.height
+        iconText: root.compactLayout ? "󰹬" : "󱒈"
+        tooltipText: strings.t("list.layoutTooltip")
+          .arg(strings.t("list.layout." + root.normalizedLayout))
+          .arg(strings.t("list.layout." + Logic.nextLayout(root.normalizedLayout)))
+        foreground: root.foreground
+        hoverColor: root.runningColor
+        fontFamily: root.fontFamily
+        onClicked: root.layoutChangeRequested()
       }
     }
 
     PanelSectionHeader {
       width: parent.width
-      text: strings.t("panel.agents").arg(Commons.I18n.formatNumber(rowModel.count))
+      text: root.filterText === ""
+        ? strings.t("panel.agents").arg(Commons.I18n.formatNumber(rowModel.count))
+        : strings.t("panel.agentsFiltered").arg(Commons.I18n.formatNumber(rowModel.count))
+          .arg(Commons.I18n.formatNumber(root.agents.length))
       foreground: root.foreground
       fontFamily: root.fontFamily
     }
@@ -293,7 +390,7 @@ Item {
       height: root.listHeight
       clip: true
       model: rowModel
-      spacing: Style.space(2)
+      spacing: root.listSpacing
       boundsBehavior: Flickable.StopAtBounds
       currentIndex: -1
 
@@ -303,7 +400,7 @@ Item {
         Item {
           required property string section
           width: ListView.view ? ListView.view.width : 0
-          height: Style.space(26)
+          height: root.sectionHeight
 
           Text {
             anchors.left: parent.left
@@ -422,19 +519,20 @@ Item {
       id: agentLabels
       anchors.left: agentGlyph.right
       anchors.leftMargin: Style.space(10)
-      anchors.right: agentStatus.left
-      anchors.rightMargin: Style.space(12)
+      anchors.right: agentStatus.visible ? agentStatus.left : parent.right
+      anchors.rightMargin: agentStatus.visible ? Style.space(12) : Style.space(8)
       anchors.verticalCenter: parent.verticalCenter
       spacing: Style.space(2)
 
       Text {
         width: parent.width
-        text: (agentRow.agent.focused === true ? "● " : "") + root.agentLabel(agentRow.agent)
+        text: (agentRow.agent.focused === true ? strings.t("list.focused") + " · " : "")
+          + root.agentLabel(agentRow.agent)
         textFormat: Text.PlainText
         color: root.foreground
         font.family: root.fontFamily
         font.pixelSize: Style.font.body
-        font.bold: agentRow.status === "working" || agentRow.status === "blocked" || agentRow.status === "error"
+        font.bold: agentRow.agent.focused === true || agentRow.status === "blocked" || agentRow.status === "error"
         elide: Text.ElideRight
       }
 
@@ -454,6 +552,7 @@ Item {
       anchors.right: parent.right
       anchors.rightMargin: Style.space(8)
       anchors.verticalCenter: parent.verticalCenter
+      visible: root.statusLabelVisible(agentRow.status)
       text: root.statusLabel(agentRow.status)
       textFormat: Text.PlainText
       color: root.agentColor(agentRow.status, root.dim)
@@ -479,6 +578,15 @@ Item {
     return strings.t("status." + name, fallback)
   }
 
+  // Attention sections already name Working, Done, and Idle. Keep the row label
+  // when it adds information: Needs you still distinguishes Blocked from Error,
+  // and Other still names an unclassified status. Other grouping modes always
+  // need the row-level status.
+  function statusLabelVisible(status) {
+    if (groupModeName !== "attention") return true
+    return attentionSection(status) !== statusLabel(status)
+  }
+
   function agentColor(status, fallback) {
     if (status === "blocked" || status === "error") return urgent
     if (status === "working") return runningColor
@@ -487,13 +595,6 @@ Item {
 
   function agentDetail(agent) {
     if (!agent || typeof agent !== "object") return ""
-    var parts = []
-    var program = String(agent.agent || "")
-    if (program !== "") parts.push(program)
-    var place = String(agent.terminalId || agent.paneId || "")
-    if (place !== "") parts.push(place)
-    var cwd = String(agent.cwd || "")
-    if (cwd !== "") parts.push(cwd)
-    return parts.join(" · ")
+    return Logic.agentDetail(agent, homeDirectory, compactLayout)
   }
 }

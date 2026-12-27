@@ -11,7 +11,7 @@ import { dirname, join } from "node:path";
 const here = dirname(fileURLToPath(import.meta.url));
 const source = readFileSync(join(here, "..", "..", "ListLogic.js"), "utf8");
 const Logic = new Function(
-  source + "\nreturn { fold, tokens, haystack, matches, placeLabel, agentLabel, buildRows };"
+  source + "\nreturn { fold, tokens, haystack, matches, placeLabel, normalizeLayout, nextLayout, listHeight, shortPath, agentDetail, agentLabel, buildRows };"
 )();
 
 let checks = 0;
@@ -90,6 +90,33 @@ check("repo grouping labels repositories",
   byRepo.rows[0].section === "atlas" && byRepo.rows[2].section === "beacon");
 check("repo counts", byRepo.counts.atlas === 2 && byRepo.counts.beacon === 2, JSON.stringify(byRepo.counts));
 
+// ListView sections merge adjacent rows only. Scattered input must therefore
+// be stable-partitioned, without changing group or within-group canonical order.
+const scattered = [
+  agent({ key: "k1", status: "blocked", repo: "loom" }),
+  agent({ key: "k2", status: "working", repo: "atlas" }),
+  agent({ key: "k3", status: "working", repo: "loom" }),
+  agent({ key: "k4", status: "done", repo: "beacon" }),
+  agent({ key: "k5", status: "idle", repo: "voxtype" }),
+  agent({ key: "k6", status: "idle", repo: "loom" }),
+];
+const groupedScattered = Logic.buildRows(scattered, "", locale, sectionFor("repo"));
+check("scattered sections become contiguous",
+  groupedScattered.rows.map((row) => row.section).join(",") === "loom,loom,loom,atlas,beacon,voxtype",
+  groupedScattered.rows.map((row) => row.section).join(","));
+check("group order follows first canonical appearance",
+  groupedScattered.rows.map((row) => row.key).join(",") === "k1,k3,k6,k2,k4,k5",
+  groupedScattered.rows.map((row) => row.key).join(","));
+check("scattered group counts stay correct", groupedScattered.counts.loom === 3);
+const prototypeNames = Logic.buildRows([
+  agent({ key: "__proto__", repo: "__proto__" }),
+  agent({ key: "constructor", repo: "constructor" }),
+], "", locale, sectionFor("repo"));
+check("section and identity names cannot hit object prototypes",
+  prototypeNames.rows.length === 2 && prototypeNames.counts["__proto__"] === 1
+    && prototypeNames.lookup["__proto__"].key === "__proto__"
+    && prototypeNames.lookup.constructor.key === "constructor");
+
 const bySession = Logic.buildRows(herd, "", locale, sectionFor("session"));
 check("session grouping joins host and session", bySession.rows[3].section === "vps/work", bySession.rows[3].section);
 check("session grouping falls back when empty", bySession.rows[0].section === "default", bySession.rows[0].section);
@@ -139,6 +166,40 @@ check("label prefixes both",
 check("label falls back when nameless", Logic.agentLabel(agent({ name: "" }), false, false, "Agent") === "Agent");
 check("place label joins host and session", Logic.placeLabel({ host: "vps", session: "work" }, "none") === "vps/work");
 check("place label falls back", Logic.placeLabel({}, "none") === "none");
+
+// Layout preferences are small, validated, and safe when hand-edited.
+check("layout defaults to compact", Logic.normalizeLayout(undefined) === "compact");
+check("layout accepts comfortable", Logic.normalizeLayout("comfortable") === "comfortable");
+check("layout rejects unknown values", Logic.normalizeLayout("dense") === "compact");
+check("layout toggle opens comfortable", Logic.nextLayout("compact") === "comfortable");
+check("layout toggle returns to compact", Logic.nextLayout("comfortable") === "compact");
+check("layout toggle recovers from unknown values", Logic.nextLayout("dense") === "comfortable");
+
+// Section delegates consume height too; omitting them makes short herds scroll.
+check("empty list has no list height", Logic.listHeight(0, 0, 46, 26, 2, 460) === 0);
+check("list height includes sections and spacing",
+  Logic.listHeight(6, 4, 46, 26, 2, 460) === 398,
+  String(Logic.listHeight(6, 4, 46, 26, 2, 460)));
+check("list height honors the layout cap",
+  Logic.listHeight(6, 4, 46, 26, 2, 340) === 340);
+check("single row and section include one spacer",
+  Logic.listHeight(1, 1, 46, 26, 2, 460) === 74);
+
+// Metadata keeps the useful path tail without exposing the home prefix or
+// spending compact-row space on a low-level pane address.
+check("short path maps home to tilde", Logic.shortPath("/home/user", "/home/user") === "~");
+check("short path maps children to tilde", Logic.shortPath("/home/user/projects/atlas", "/home/user") === "~/projects/atlas");
+check("short path accepts trailing home slash", Logic.shortPath("/home/user/projects/atlas", "/home/user/") === "~/projects/atlas");
+check("short path does not replace a partial prefix", Logic.shortPath("/home/user2/projects", "/home/user") === "/home/user2/projects");
+check("short path leaves outside paths alone", Logic.shortPath("/work/atlas", "/home/user") === "/work/atlas");
+check("compact detail drops the pane address",
+  Logic.agentDetail(agent(), "/home/user", true) === "vibe · ~/projects/atlas",
+  Logic.agentDetail(agent(), "/home/user", true));
+check("comfortable detail keeps the pane address",
+  Logic.agentDetail(agent(), "/home/user", false) === "vibe · wZ:p1 · ~/projects/atlas",
+  Logic.agentDetail(agent(), "/home/user", false));
+check("compact detail falls back to the pane without a cwd",
+  Logic.agentDetail(agent({ cwd: "" }), "/home/user", true) === "vibe · wZ:p1");
 
 // Scale.
 const big = Array.from({ length: 200 }, (_, i) => agent({

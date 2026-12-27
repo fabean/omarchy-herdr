@@ -15,12 +15,16 @@ Panel {
 
   readonly property color foreground: bar ? bar.barForeground : Commons.Color.foreground
   readonly property color urgent: bar ? bar.urgent : Commons.Color.urgent
-  readonly property color dim: Qt.darker(foreground, 1.4)
+  // Some themes' muted role is too faint for small metadata. Keep it secondary
+  // without sacrificing readability against the popup background.
+  readonly property color dim: Util.mix(Commons.Color.muted, foreground, 0.65)
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
   readonly property string stateCommand: (Quickshell.env("HOME") || "") + "/.config/omarchy/plugins/io.github.fabean.herdr/state.sh"
   readonly property string focusCommand: (Quickshell.env("HOME") || "") + "/.config/omarchy/plugins/io.github.fabean.herdr/focus-agent.sh"
   readonly property string themeColorsPath: (Quickshell.env("HOME") || "") + "/.local/state/omarchy/current/theme/colors.toml"
   property color runningColor: Commons.Color.accent
+  readonly property string layoutMode: Logic.normalizeLayout(setting("layout", "compact"))
+  readonly property bool compactLayout: layoutMode === "compact"
 
   property var state: ({
     online: false,
@@ -152,9 +156,30 @@ Panel {
     return strings.tn("hero.detail.agents", total).arg(Commons.I18n.formatNumber(total))
   }
 
+  function compactSummary() {
+    if (!online) return strings.t("hero.meta.offline")
+    return strings.t("hero.summary")
+      .arg(Commons.I18n.formatNumber(working))
+      .arg(Commons.I18n.formatNumber(attentionCount))
+      .arg(Commons.I18n.formatNumber(Number(view.done || 0)))
+      .arg(Commons.I18n.formatNumber(Number(view.idle || 0)))
+  }
+
+  // Omarchy's inline entry makes the choice live and persistent without a
+  // separate settings page. As in the first-party clock, the local assignment
+  // gives immediate feedback and updateEntryInline writes the same value back.
+  function cycleLayout() {
+    var entry = { id: moduleName }
+    for (var key in settings) if (key !== "id") entry[key] = settings[key]
+    entry.layout = Logic.nextLayout(layoutMode)
+    settings = entry
+    if (bar && bar.shell && typeof bar.shell.updateEntryInline === "function")
+      bar.shell.updateEntryInline(moduleName, entry)
+  }
+
   onOpenedChanged: if (opened) {
     refresh()
-    agentList.restoreSelection(0)
+    agentList.clearSelection()
     agentList.focusSearch()
   }
 
@@ -223,17 +248,21 @@ Panel {
     open: root.opened
     focusTarget: agentList
     contentWidth: panel.fittedContentWidth(Style.space(390))
-    contentHeight: panel.fittedContentHeight(contentColumn.implicitHeight, Style.space(620))
+    contentHeight: panel.fittedContentHeight(contentColumn.implicitHeight,
+      Style.space(root.compactLayout ? 720 : 620))
 
     Column {
       id: contentColumn
       width: panel.contentWidth - Style.space(24)
-      spacing: Style.space(12)
+      spacing: root.compactLayout ? Style.space(8) : Style.space(12)
 
       PanelHero {
         width: parent.width
         title: "Herdr"
-        meta: root.online ? (root.activeCount > 0 ? strings.t("hero.meta.moving") : strings.t("hero.meta.rest")) : strings.t("hero.meta.offline")
+        meta: root.online
+          ? (root.compactLayout ? root.compactSummary()
+            : (root.activeCount > 0 ? strings.t("hero.meta.moving") : strings.t("hero.meta.rest")))
+          : strings.t("hero.meta.offline")
         detail: root.heroDetail()
         foreground: root.foreground
         fontFamily: root.fontFamily
@@ -244,7 +273,7 @@ Panel {
             textFormat: Text.PlainText
             color: root.statusColor
             font.family: root.fontFamily
-            font.pixelSize: Style.font.display
+            font.pixelSize: root.compactLayout ? Style.font.title : Style.font.display
           }
         }
       }
@@ -268,7 +297,7 @@ Panel {
       }
 
       Column {
-        visible: root.online
+        visible: root.online && !root.compactLayout
         width: parent.width
         spacing: Style.space(8)
 
@@ -290,7 +319,7 @@ Panel {
       }
 
       PanelSeparator {
-        visible: root.online
+        visible: root.online && !root.compactLayout
         foreground: root.foreground
       }
 
@@ -307,8 +336,11 @@ Panel {
         remoteEnabled: root.remoteEnabled
         sessionsEnabled: root.sessionsEnabled
         fallbackLabel: strings.t("agent.fallback")
+        layoutMode: root.layoutMode
+        homeDirectory: Quickshell.env("HOME") || ""
         onAgentActivated: function(agent) { root.focusAgent(agent) }
         onCloseRequested: root.close()
+        onLayoutChangeRequested: root.cycleLayout()
         onPanelSwitchRequested: function(direction) { root.switchPanel(direction) }
         onRefreshRequested: root.refresh()
       }

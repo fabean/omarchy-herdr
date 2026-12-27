@@ -96,14 +96,35 @@ QML over at most a few hundred records.
 | program | program name | first appearance |
 | session | `host/session` | first appearance |
 
-Inside a group, rows keep canonical order. An empty group is never shown; a
-filter that matches nothing shows an empty state naming the query.
+Inside a group, rows keep canonical order. The model stable-partitions rows by
+section because `ListView` merges only adjacent equal sections; a repository or
+workspace therefore appears once, never in several separated runs. An empty
+group is never shown; a filter that matches nothing shows an empty state naming
+the query.
+
+**Layout changes density, not the model.** Both layouts use the same records,
+filter, grouping, selection, and rebuild rules:
+
+- **Compact** (the default) uses a smaller hero, replaces the overview cards
+  with a one-line status summary, gives the saved space to the list, and omits
+  the low-level pane address from row metadata.
+- **Comfortable** keeps the larger hero, overview cards, and pane address.
+- List height includes rows, section delegates, and their spacing, capped at
+  460 in Compact and 340 in Comfortable; section headers never consume rows
+  invisibly.
+- The inline layout button or `Ctrl+L` toggles the choice. The validated
+  `layout` value in the widget's inline `shell.json` entry is `compact` or
+  `comfortable`; missing and unknown values fall back to `compact`.
+- Row status text is hidden only when the Attention section already says the
+  same word. Blocked versus Error and unclassified statuses remain explicit.
 
 ## 6. Selection, scroll, and rebuilds
 
 - **Selection is a key, not an index.** After any rebuild the selected key is
   kept if it still exists; otherwise the row now at the old index is selected,
-  clamped to the list; otherwise nothing is selected.
+  clamped to the list; otherwise nothing is selected. Opening the panel clears
+  the selection rather than presenting the first row as chosen; Enter with no
+  selection still activates the first row.
 - **Reveal only on intent**: explicit movement, a filter or group change, or
   opening the panel. A background poll never moves the scroll position.
 - **Rebuild only on structure change.** Rows carry `key` and `section`; status,
@@ -122,30 +143,37 @@ filter that matches nothing shows an empty state naming the query.
 | Enter, Space | focus the selected agent; with nothing selected, the first row |
 | Escape | clear the filter; when it is already empty, close the panel |
 | Ctrl+G | cycle the grouping |
+| Ctrl+L | toggle Compact/Comfortable and persist the choice |
 | Ctrl+R | refresh now |
 | Tab | move to the next panel |
 
-Clicking a row focuses that agent; clicking the group button cycles grouping.
-The bar widget keeps its single number and its tooltip.
+Clicking a row focuses that agent; clicking the group button cycles grouping;
+clicking the layout button toggles density. The search line has a clear button
+while a filter is active, and its result header reads `shown of total` when
+filtered. The bar widget keeps its single number and its tooltip.
 
 ## 8. Non-goals
 
-No settings UI, no new timers, no process per keystroke, no notification
-behaviour, no changes to the bar label.
+No separate settings page, no additional layout modes without a distinct user
+need, no new timers, no process per keystroke, no notification behaviour, no
+changes to the bar label.
 
 ## 9. What proves it
 
 - Recorded payload fixtures (`tests/fixtures/`) driving the Python suite, so field
   mapping and ordering are checked against captured shapes.
 - `tests/logic/test-list-logic.mjs` runs the pure list logic under node: folding,
-  token matching across every field, grouping labels and counts, empty results,
-  label stability, and the rebuild signature. It asserts that a status-only change
-  keeps the signature (no rebuild) while an identity or filter change rebuilds, and
-  times a 200-record filter.
-- `qmllint`, `omarchy plugin validate`, and the Python suite.
-- Rendered states, compared against this spec's tables: the panel opened on a live
-  desktop showing the search line, the group chip, section headers with counts, the
-  focused marker, the selection highlight, and the hint line.
+  token matching across every field, contiguous grouping labels and counts, empty
+  results, label stability, layout validation, section-aware list height, metadata,
+  and the rebuild signature. It asserts that a status-only change keeps the signature
+  (no rebuild) while an identity or filter change rebuilds, and times a 200-record
+  filter.
+- `qmllint`, `omarchy plugin validate`, and the Python suite, including translation
+  catalog coverage.
+- Quickshell-hosted fixture renders cover Compact and Comfortable, an active filter
+  with its clear button and `shown of total` header, repository grouping with
+  contiguous sections, the focused row, and no initial selection. A mock settings
+  host observes both layout values without writing the user's `shell.json`.
 - `AgentList.delegateCreations` and `AgentList.rebuilds` exist as diagnostics for
   measuring delegate churn in a running shell.
 - A day of keyboard-only use on a real herd.

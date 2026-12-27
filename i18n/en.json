@@ -2,6 +2,7 @@
   "hero.meta.moving": "AGENTS IN MOTION",
   "hero.meta.rest": "HERD AT REST",
   "hero.meta.offline": "NOT RUNNING",
+  "hero.summary": "%1 working · %2 attention · %3 done · %4 idle",
   "hero.detail.offline": "Offline",
   "hero.detail.active": "%1 active",
   "hero.detail.agents": {
@@ -11,6 +12,7 @@
   "panel.offline": "Herdr is not running",
   "panel.overview": "OVERVIEW",
   "panel.agents": "AGENTS · %1",
+  "panel.agentsFiltered": "AGENTS · %1 OF %2",
   "summary.working": "Working",
   "summary.attention": "Attention",
   "summary.done": "Done",
@@ -31,7 +33,13 @@
   "tooltip.unknown": "%1 unknown",
   "tooltip.none": "No agents",
   "list.search": "Filter agents…",
+  "list.clear": "Clear filter",
   "list.groupButton": "Group: %1",
+  "list.groupTooltip": "Cycle grouping (Ctrl+G)",
+  "list.layoutTooltip": "%1 layout · switch to %2 (Ctrl+L)",
+  "list.layout.compact": "Compact",
+  "list.layout.comfortable": "Comfortable",
+  "list.focused": "Focused",
   "list.mode.attention": "Attention",
   "list.mode.repo": "Repository",
   "list.mode.workspace": "Workspace",
@@ -45,5 +53,5 @@
   "list.group.none": "Ungrouped",
   "list.empty.herd": "No agents running",
   "list.empty.filter": "No agents match “%1”",
-  "list.hint": "Arrows move · Enter focuses · Ctrl+G groups · Esc clears"
+  "list.hint": "↑↓ move · Enter focus · Ctrl+G group · Ctrl+L layout · Esc"
 }

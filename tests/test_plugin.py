@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -368,6 +369,19 @@ class PluginTests(unittest.TestCase):
         result = self.run_script("focus-agent.sh", "", "work", "tab1:pane2")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(["herdr", "--session", "work", "agent", "focus", "tab1:pane2"], self.calls())
+
+    def test_translation_catalog_covers_static_and_layout_keys(self):
+        catalog = json.loads((ROOT / "i18n" / "en.json").read_text())
+        required = {
+            "hero.summary", "panel.agentsFiltered", "list.clear",
+            "list.groupTooltip", "list.layoutTooltip", "list.focused",
+            "list.layout.compact", "list.layout.comfortable",
+        }
+        for name in ("Panel.qml", "AgentList.qml"):
+            source = (ROOT / name).read_text()
+            static = set(re.findall(r'strings\.t\("([A-Za-z0-9_.-]+)"\s*\)', source))
+            required.update(static)
+        self.assertEqual(required - set(catalog), set())
 
 
 if __name__ == "__main__":
